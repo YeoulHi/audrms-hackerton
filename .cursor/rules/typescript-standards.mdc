@@ -1,0 +1,27 @@
+---
+description: TypeScript 코드 작성 표준
+globs: ["**/*.ts"]
+alwaysApply: true
+---
+
+## TypeScript Coding Standards
+
+### Interface & Type
+- 설정은 interface로 정의
+- 메서드 파라미터/리턴 타입 명시
+- 제네릭 타입 적절히 사용
+
+### Method Writing
+- public 메서드는 JSDoc 주석
+- 한 메서드는 단일 책임
+- async 메서드는 Promise 타입 명시
+
+### Error Handling
+- 모든 비동기 작업에 try-catch
+- 구체적인 에러 메시지
+- 사용자 친화적 알림
+
+### Naming
+- 클래스명: PascalCase
+- 메서드명: camelCase
+- 설정 속성: camelCase

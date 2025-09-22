@@ -1,0 +1,26 @@
+---
+description: 파일 구성 및 모듈 분리 규칙
+globs: ["**/*"]
+alwaysApply: true
+---
+
+## File Organization
+
+### Structure
+```
+src/
+├── main.ts              # 엔트리포인트
+├── imageExtractor.ts    # 이미지 추출
+├── documentManager.ts   # 문서 관리
+└── settingsManager.ts   # 설정 관리
+```
+
+### Module Responsibilities
+- **ImageExtractor**: 정규 표현식 패턴 매칭
+- **DocumentManager**: Obsidian 문서 I/O
+- **SettingsManager**: 설정 저장/조회
+- **MainProcessor**: 전체 플로우 제어
+
+### Dependencies
+- MainProcessor → DocumentManager → ImageExtractor
+- SettingsManager ↔ 각 모듈

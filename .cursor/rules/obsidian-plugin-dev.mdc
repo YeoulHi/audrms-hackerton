@@ -1,0 +1,23 @@
+---
+description: Obsidian 플러그인 개발 표준
+globs: ["src/**/*.ts", "main.ts"]
+alwaysApply: true
+---
+
+## Obsidian Plugin Development Rules
+
+### Plugin Structure
+- main.ts: onload, onunload, 명령어 등록만
+- 비즈니스 로직은 별도 모듈로 분리
+- 설정은 PluginSettingTab 사용
+
+### API Usage
+- `this.app.workspace.getActiveFile()`로 활성 문서 확인
+- `this.app.vault.adapter.copy()`로 파일 복사
+- `this.app.vault.read()`로 문서 내용 읽기
+- `Notice` API로 사용자 피드백
+
+### Async Processing
+- 모든 vault 작업은 async/await 사용
+- try-catch로 에러 처리
+- 사용자에게 진행 상황 알림

@@ -1,0 +1,22 @@
+---
+description: 테스트 케이스 작성 규칙
+globs: ["**/*.ts"]
+alwaysApply: true
+---
+
+## Testing Guidelines
+
+### Test Cases
+- 정상: 이미지 1개, 여러 개
+- 예외: 문서 없음, 이미지 없음, 파일 없음
+- 설정: 기본 경로, 커스텀 경로
+
+### Test Order
+1. 단위 테스트: 개별 메서드
+2. 통합 테스트: 전체 플로우
+3. 수동 테스트: Obsidian 실행
+
+### Test Data
+- 테스트용 마크다운 파일
+- 다양한 이미지 패턴
+- 정상/비정상 시나리오
