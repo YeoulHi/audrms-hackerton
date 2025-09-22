@@ -1,11 +1,9 @@
 {
-	"id": "sample-plugin",
-	"name": "Sample Plugin",
+	"id": "obsidian-audrms-hackerton",
+	"name": "Obsidian-audrms-hackerton",
 	"version": "1.0.0",
 	"minAppVersion": "0.15.0",
-	"description": "Demonstrates some of the capabilities of the Obsidian API.",
-	"author": "Obsidian",
-	"authorUrl": "https://obsidian.md",
-	"fundingUrl": "https://obsidian.md/pricing",
-	"isDesktopOnly": false
+	"description": "Obsidian 문서의 이미지 문법을 Notion에서 사용할 수 있는 형태로 변환합니다",
+	"author": "Hackathon User",
+	"isDesktopOnly": true
 }
