@@ -1,4 +1,4 @@
-import { App, Notice, Plugin, PluginSettingTab, Setting } from 'obsidian';
+import { App, Notice, Plugin, PluginSettingTab, Setting, TFile } from 'obsidian';
 
 // 플러그인 설정 인터페이스: Notion 변환기 설정을 정의합니다
 interface NotionConverterSettings {
@@ -28,6 +28,15 @@ export default class NotionConverterPlugin extends Plugin {
 			id: 'export-images',
 			name: '현재 페이지 이미지 내보내기',
 			callback: () => {
+				this.convertImagesToNotion();
+			}
+		});
+
+		// Notion 변환 명령어 추가: 커맨드 팔레트에서 실행할 수 있는 명령어를 등록합니다
+		this.addCommand({
+			id: 'audrms-notion-converter',
+			name: 'audrms-Notion-Converter',
+			callback: () => {
 				this.convertToNotion();
 			}
 		});
@@ -37,8 +46,140 @@ export default class NotionConverterPlugin extends Plugin {
 
 	}
 
+	// Notion 변환: 활성 문서를 Notion 문법에 맞게 변환하여 새 파일로 저장합니다
+	async convertToNotion() {
+		// 활성 문서 확인: 현재 편집 중인 문서가 있는지 확인합니다
+		const activeFile = this.app.workspace.getActiveFile();
+		if (!activeFile) {
+			new Notice('활성 문서가 없습니다');
+			return;
+		}
+
+		try {
+			// 문서 내용 읽기: 활성 문서의 전체 내용을 가져옵니다
+			const content = await this.app.vault.read(activeFile);
+
+			// Notion 변환 실행: 선택된 규칙에 따라 마크다운을 변환합니다
+			const convertedContent = this.applyNotionConversionRules(content);
+
+			// 새 파일로 저장: 변환된 내용을 새 파일로 저장합니다
+			await this.saveAsNewFile(activeFile, convertedContent);
+
+			// 성공 알림: 사용자에게 변환 완료를 알립니다
+			new Notice('Notion 변환 완료! 새 파일이 생성되었습니다.');
+
+		} catch (error) {
+			// 오류 처리: 변환 중 발생한 오류를 사용자에게 알립니다
+			new Notice(`변환 중 오류 발생: ${error.message}`);
+			console.error('Notion 변환 오류:', error);
+		}
+	}
+
+	// Notion 변환 규칙 적용: 마크다운 내용을 Notion 문법에 맞게 변환합니다
+	applyNotionConversionRules(content: string): string {
+		// 변환 규칙 적용: 선택된 옵션에 따라 차례로 변환을 진행합니다
+		let converted = content;
+
+		// 1. 코드 블록 변환 (먼저 처리 - 다른 규칙과 충돌 방지)
+		converted = this.convertCodeBlocks(converted);
+
+		// 2. 제목 변환 (옵션 A: 표준 제목 변환)
+		converted = this.convertHeadings(converted);
+
+		// 3. 리스트 변환 (옵션 B: 연속 리스트를 단일 블록으로)
+		converted = this.convertLists(converted);
+
+		// 4. 텍스트 서식 변환 (옵션 B: 일부 서식만 변환)
+		converted = this.convertTextFormatting(converted);
+
+		// 5. 기타 요소 변환
+		converted = this.convertOtherElements(converted);
+
+		return converted;
+	}
+
+	// 코드 블록 변환: 마크다운 코드 블록을 Notion 형식으로 변환합니다
+	convertCodeBlocks(content: string): string {
+		// 코드 블록 패턴 매칭: ```언어 또는 ``` 형태의 코드 블록을 찾습니다
+		return content.replace(/```(\w+)?\n([\s\S]*?)```/g, (match, language, code) => {
+			// 코드 블록을 Notion 코드 블록 형식으로 변환합니다
+			const lang = language || 'text';
+			return `code_block: ${lang}\n${code.trim()}\n`;
+		});
+	}
+
+	// 제목 변환: 마크다운 제목을 Notion heading으로 변환합니다
+	convertHeadings(content: string): string {
+		// 제목 패턴을 Notion heading으로 변환합니다
+		return content
+			.replace(/^# (.*$)/gm, 'heading_1: $1')
+			.replace(/^## (.*$)/gm, 'heading_2: $1')
+			.replace(/^### (.*$)/gm, 'heading_3: $1')
+			.replace(/^#### (.*$)/gm, 'heading_3: $1')
+			.replace(/^##### (.*$)/gm, 'heading_3: $1')
+			.replace(/^###### (.*$)/gm, 'heading_3: $1');
+	}
+
+	// 리스트 변환: 마크다운 리스트를 Notion 리스트로 변환합니다
+	convertLists(content: string): string {
+		// 불릿 리스트 변환: - 또는 *로 시작하는 항목들을 bulleted_list_item으로 변환
+		let converted = content.replace(/^[ \t]*[-*] (.*$)/gm, 'bulleted_list_item: $1');
+
+		// 번호 리스트 변환: 1. 2. 형태의 항목들을 numbered_list_item으로 변환
+		converted = converted.replace(/^[ \t]*\d+\. (.*$)/gm, 'numbered_list_item: $1');
+
+		return converted;
+	}
+
+	// 텍스트 서식 변환: 마크다운 서식을 Notion 서식으로 변환합니다
+	convertTextFormatting(content: string): string {
+		// 굵은 글씨 변환: **텍스트**를 bold로 변환
+		let converted = content.replace(/\*\*(.*?)\*\*/g, 'bold: $1');
+
+		// 기울임꼴 변환: *텍스트*를 italic으로 변환
+		converted = converted.replace(/(?<!\*)\*(?!\*)([^*]+?)(?<!\*)\*(?!\*)/g, 'italic: $1');
+
+		return converted;
+	}
+
+	// 기타 요소 변환: 링크, 인용문, 구분선 등을 변환합니다
+	convertOtherElements(content: string): string {
+		// 링크 변환: [텍스트](URL)을 link로 변환
+		let converted = content.replace(/\[([^\]]+)\]\(([^)]+)\)/g, 'link: $1 ($2)');
+
+		// 인용문 변환: > 내용 형태를 quote로 변환
+		converted = converted.replace(/^[ \t]*> (.*$)/gm, 'quote: $1');
+
+		// 구분선 변환: --- 또는 *** 형태를 divider로 변환
+		converted = converted.replace(/^[ \t]*[-*_]{3,}[ \t]*$/gm, 'divider');
+
+		return converted;
+	}
+
+	// 새 파일로 저장: 변환된 내용을 새 파일로 저장합니다
+	async saveAsNewFile(originalFile: TFile, content: string) {
+		// 새 파일명 생성: 원본 파일명에 _notion 접미사 추가
+		const fileName = originalFile.basename + '_notion.md';
+		const filePath = originalFile.path.replace(originalFile.name, fileName);
+
+		try {
+			// 새 파일 생성: vault에 새 파일을 생성합니다
+			const newFile = await this.app.vault.create(filePath, content);
+
+			// 새 파일 열기: 생성된 파일을 편집기에서 열어줍니다
+			await this.app.workspace.getLeaf().openFile(newFile);
+
+			console.log(`새 파일 생성 완료: ${filePath}`);
+
+		} catch (error) {
+			// 파일 생성 실패 시 오류 처리
+			console.error('새 파일 생성 실패:', error);
+			throw new Error(`파일 생성 실패: ${filePath}`);
+		}
+	}
+
 	// 현재 페이지 이미지 내보내기: 활성 문서에서 이미지를 추출하여 지정된 경로로 복사합니다
-	convertToNotion() {
+	convertImagesToNotion() {
 		const activeFile = this.app.workspace.getActiveFile();
 		if (!activeFile) {
 			new Notice('활성 문서가 없습니다');
@@ -195,5 +336,137 @@ class NotionConverterSettingTab extends PluginSettingTab {
 					this.plugin.settings.outputPath = value;
 					await this.plugin.saveSettings();
 				}));
+	}
+
+	// Notion 변환: 활성 문서를 Notion 문법에 맞게 변환하여 새 파일로 저장합니다
+	async convertToNotion() {
+		// 활성 문서 확인: 현재 편집 중인 문서가 있는지 확인합니다
+		const activeFile = this.app.workspace.getActiveFile();
+		if (!activeFile) {
+			new Notice('활성 문서가 없습니다');
+			return;
+		}
+
+		try {
+			// 문서 내용 읽기: 활성 문서의 전체 내용을 가져옵니다
+			const content = await this.app.vault.read(activeFile);
+
+			// Notion 변환 실행: 선택된 규칙에 따라 마크다운을 변환합니다
+			const convertedContent = this.applyNotionConversionRules(content);
+
+			// 새 파일로 저장: 변환된 내용을 새 파일로 저장합니다
+			await this.saveAsNewFile(activeFile, convertedContent);
+
+			// 성공 알림: 사용자에게 변환 완료를 알립니다
+			new Notice('Notion 변환 완료! 새 파일이 생성되었습니다.');
+
+		} catch (error) {
+			// 오류 처리: 변환 중 발생한 오류를 사용자에게 알립니다
+			new Notice(`변환 중 오류 발생: ${error.message}`);
+			console.error('Notion 변환 오류:', error);
+		}
+	}
+
+	// Notion 변환 규칙 적용: 마크다운 내용을 Notion 문법에 맞게 변환합니다
+	applyNotionConversionRules(content: string): string {
+		// 변환 규칙 적용: 선택된 옵션에 따라 차례로 변환을 진행합니다
+		let converted = content;
+
+		// 1. 코드 블록 변환 (먼저 처리 - 다른 규칙과 충돌 방지)
+		converted = this.convertCodeBlocks(converted);
+
+		// 2. 제목 변환 (옵션 A: 표준 제목 변환)
+		converted = this.convertHeadings(converted);
+
+		// 3. 리스트 변환 (옵션 B: 연속 리스트를 단일 블록으로)
+		converted = this.convertLists(converted);
+
+		// 4. 텍스트 서식 변환 (옵션 B: 일부 서식만 변환)
+		converted = this.convertTextFormatting(converted);
+
+		// 5. 기타 요소 변환
+		converted = this.convertOtherElements(converted);
+
+		return converted;
+	}
+
+	// 코드 블록 변환: 마크다운 코드 블록을 Notion 형식으로 변환합니다
+	convertCodeBlocks(content: string): string {
+		// 코드 블록 패턴 매칭: ```언어 또는 ``` 형태의 코드 블록을 찾습니다
+		return content.replace(/```(\w+)?\n([\s\S]*?)```/g, (match, language, code) => {
+			// 코드 블록을 Notion 코드 블록 형식으로 변환합니다
+			const lang = language || 'text';
+			return `code_block: ${lang}\n${code.trim()}\n`;
+		});
+	}
+
+	// 제목 변환: 마크다운 제목을 Notion heading으로 변환합니다
+	convertHeadings(content: string): string {
+		// 제목 패턴을 Notion heading으로 변환합니다
+		return content
+			.replace(/^# (.*$)/gm, 'heading_1: $1')
+			.replace(/^## (.*$)/gm, 'heading_2: $1')
+			.replace(/^### (.*$)/gm, 'heading_3: $1')
+			.replace(/^#### (.*$)/gm, 'heading_3: $1')
+			.replace(/^##### (.*$)/gm, 'heading_3: $1')
+			.replace(/^###### (.*$)/gm, 'heading_3: $1');
+	}
+
+	// 리스트 변환: 마크다운 리스트를 Notion 리스트로 변환합니다
+	convertLists(content: string): string {
+		// 불릿 리스트 변환: - 또는 *로 시작하는 항목들을 bulleted_list_item으로 변환
+		let converted = content.replace(/^[ \t]*[-*] (.*$)/gm, 'bulleted_list_item: $1');
+
+		// 번호 리스트 변환: 1. 2. 형태의 항목들을 numbered_list_item으로 변환
+		converted = converted.replace(/^[ \t]*\d+\. (.*$)/gm, 'numbered_list_item: $1');
+
+		return converted;
+	}
+
+	// 텍스트 서식 변환: 마크다운 서식을 Notion 서식으로 변환합니다
+	convertTextFormatting(content: string): string {
+		// 굵은 글씨 변환: **텍스트**를 bold로 변환
+		let converted = content.replace(/\*\*(.*?)\*\*/g, 'bold: $1');
+
+		// 기울임꼴 변환: *텍스트*를 italic으로 변환
+		converted = converted.replace(/(?<!\*)\*(?!\*)([^*]+?)(?<!\*)\*(?!\*)/g, 'italic: $1');
+
+		return converted;
+	}
+
+	// 기타 요소 변환: 링크, 인용문, 구분선 등을 변환합니다
+	convertOtherElements(content: string): string {
+		// 링크 변환: [텍스트](URL)을 link로 변환
+		let converted = content.replace(/\[([^\]]+)\]\(([^)]+)\)/g, 'link: $1 ($2)');
+
+		// 인용문 변환: > 내용 형태를 quote로 변환
+		converted = converted.replace(/^[ \t]*> (.*$)/gm, 'quote: $1');
+
+		// 구분선 변환: --- 또는 *** 형태를 divider로 변환
+		converted = converted.replace(/^[ \t]*[-*_]{3,}[ \t]*$/gm, 'divider');
+
+		return converted;
+	}
+
+	// 새 파일로 저장: 변환된 내용을 새 파일로 저장합니다
+	async saveAsNewFile(originalFile: TFile, content: string) {
+		// 새 파일명 생성: 원본 파일명에 _notion 접미사 추가
+		const fileName = originalFile.basename + '_notion.md';
+		const filePath = originalFile.path.replace(originalFile.name, fileName);
+
+		try {
+			// 새 파일 생성: vault에 새 파일을 생성합니다
+			const newFile = await this.app.vault.create(filePath, content);
+
+			// 새 파일 열기: 생성된 파일을 편집기에서 열어줍니다
+			await this.app.workspace.getLeaf().openFile(newFile);
+
+			console.log(`새 파일 생성 완료: ${filePath}`);
+
+		} catch (error) {
+			// 파일 생성 실패 시 오류 처리
+			console.error('새 파일 생성 실패:', error);
+			throw new Error(`파일 생성 실패: ${filePath}`);
+		}
 	}
 }
